@@ -101,10 +101,14 @@ def test_mode(mode, *, use_default=False):
         try:
             wait_for(lambda: primary.get_subscription_count() and
                      (mode == 'single' or secondary.get_subscription_count() and gate.get_subscription_count()))
-            broadcaster.sendTransform(tf)
-            pump(.05)
+            if mode != 'single':
+                wait_for(lambda: node.count_subscribers('/tf_static') > 0)
+                broadcaster.sendTransform(tf)
+                pump(.15)
             frames(0, 5)
             pump(.2)
+            if mode == 'dual':
+                wait_for(lambda: bool(previews))
             if mode == 'single':
                 assert received and not previews
                 assert all(p.tag == 7 for m in received for p in m.points)

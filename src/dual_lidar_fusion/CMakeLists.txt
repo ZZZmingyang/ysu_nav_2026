@@ -25,4 +25,5 @@ target_link_libraries(dual_lidar_fusion_node ${livox_typesupport})
 
 install(TARGETS dual_lidar_fusion_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch rviz DESTINATION share/${PROJECT_NAME})
+install(PROGRAMS tools/mid360_ptp_guard.py DESTINATION lib/${PROJECT_NAME} RENAME mid360_ptp_guard)
 ament_package()
