@@ -29,10 +29,10 @@
         <joint name="mid360agras_joint" type="fixed">
             <pose relative_to="front_mid360">0 -0.0855 -0.0875 ${pi/2} ${-pi/2} 0</pose>
             <parent>front_mid360</parent>
-            <child>mid360agras</child>
+            <child>agras_mid360</child>
         </joint>
 
-        <link name="mid360agras">
+        <link name="agras_mid360">
             <pose relative_to="mid360agras_joint">0 0 0 0 0 0</pose>
             <visual name="visual">
                 <pose>0 0 0 0 0 ${pi}</pose>
