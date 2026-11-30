@@ -1,0 +1,10 @@
+/**:
+  ros__parameters:
+    mapping:
+      # Static regular MID360: 2358 samples at 197.9 Hz, 2026-11-30.
+      # Mean specific force in the IMU axes: [0.0140315, -0.0003444, 0.9964811] g.
+      # Keep the initial LiDAR-aligned reference used by the navigation configuration.
+      acc_norm: 0.996580
+      gravity: [-0.138121, 0.003391, -9.809027]
+      gravity_init: [-0.138121, 0.003391, -9.809027]
+      lidar_time_inte: 0.05
