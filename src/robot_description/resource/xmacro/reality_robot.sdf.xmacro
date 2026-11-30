@@ -21,8 +21,29 @@
 
         <pose>0 0 0.15 0 0 0</pose>
         <xmacro_block name="ysu2026_sentry_robot" sticker_type="${global_armor_sticker_type}" chassis_height="${chassis_height}" gimbal_yaw_height="${gimbal_yaw_height}" gimbal_pitch_height="${gimbal_pitch_height}"/>
+
         <!--livox-->
         <xmacro_block name="livox" prefix="front_" parent="gimbal_yaw" pose="-0.00299 0.10469 0.09558 ${-pi/4} 0 0" update_rate="20" samples="1875"/>
+
+        <!-- MID360 Agras 与普通 MID360 固定在同一支架上 -->
+        <joint name="mid360agras_joint" type="fixed">
+            <pose relative_to="front_mid360">0 -0.0855 -0.0875 ${pi/2} ${-pi/2} 0</pose>
+            <parent>front_mid360</parent>
+            <child>mid360agras</child>
+        </joint>
+
+        <link name="mid360agras">
+            <pose relative_to="mid360agras_joint">0 0 0 0 0 0</pose>
+            <visual name="visual">
+                <pose>0 0 0 0 0 ${pi}</pose>
+                <geometry>
+                    <mesh>
+                        <uri>model://mid360/meshes/mid360.dae</uri>
+                    </mesh>
+                </geometry>
+            </visual>
+        </link>
+
         <!--industrial camera-->
         <xmacro_block name="industrial_camera" prefix="front_" parent="gimbal_pitch" pose="0.1 0 0.045 0 0 0" update_rate="30" horizontal_fov="1" width="1920" height="1080"/>
 
