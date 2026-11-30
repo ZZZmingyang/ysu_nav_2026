@@ -1,0 +1,66 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Value: true
+      Plane: XY
+      Reference Frame: <Fixed Frame>
+      Plane Cell Count: 20
+      Cell Size: 1
+      Alpha: 0.35
+      Color: 160; 160; 164
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Dual LiDAR Preview
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /fusion_test/livox/lidar_fused_preview
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 5
+        Filter size: 10
+      Style: Points
+      Size (Pixels): 3
+      Alpha: 0.8
+      Decay Time: 0.3
+      Position Transformer: XYZ
+      Color Transformer: Intensity
+      Channel Name: intensity
+      Autocompute Intensity Bounds: true
+      Use rainbow: true
+  Enabled: true
+  Global Options:
+    Fixed Frame: front_mid360
+    Background Color: 48; 48; 48
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Distance: 16
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0
+      Pitch: 0.65
+      Yaw: 1.6
+      Target Frame: <Fixed Frame>
+      Value: Orbit (rviz)
+Window Geometry:
+  Width: 1280
+  Height: 800

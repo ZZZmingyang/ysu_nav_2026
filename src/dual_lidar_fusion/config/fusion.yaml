@@ -1,0 +1,21 @@
+/**:
+  ros__parameters:
+    mode: auto
+    primary_topic: livox/lidar
+    secondary_topic: agras/livox/lidar
+    output_topic: livox/lidar_fused
+    preview_topic: livox/lidar_fused_preview
+    primary_frame: front_mid360
+    secondary_frame: agras_mid360
+    publish_preview: true
+    window_ms: 50
+    max_wait_ms: 120
+    max_input_span_ms: 150
+    min_window_overlap_ms: 0
+    max_clock_step_ms: 1000
+    max_buffered_windows: 8
+    max_points_per_window: 100000
+    secondary_time_offset_ns: 0
+    sync_status_topic: lidar_fusion/sync_verified
+    sync_timeout_ms: 1000
+    fused_lidar_id: 0

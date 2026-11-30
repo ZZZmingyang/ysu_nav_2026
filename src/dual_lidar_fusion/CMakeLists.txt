@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.8)
+project(dual_lidar_fusion)
+
+find_package(ament_cmake REQUIRED)
+find_package(diagnostic_msgs REQUIRED)
+find_package(livox_ros_driver2 REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rcl_interfaces REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
+
+if(TARGET livox_ros_driver2::livox_interfaces2__rosidl_typesupport_cpp)
+  set(livox_typesupport livox_ros_driver2::livox_interfaces2__rosidl_typesupport_cpp)
+else()
+  set(livox_typesupport livox_ros_driver2::livox_ros_driver2__rosidl_typesupport_cpp)
+endif()
+
+add_executable(dual_lidar_fusion_node src/fusion_node.cpp)
+target_compile_features(dual_lidar_fusion_node PRIVATE cxx_std_17)
+target_compile_options(dual_lidar_fusion_node PRIVATE -Wall -Wextra -Wpedantic)
+ament_target_dependencies(dual_lidar_fusion_node diagnostic_msgs rclcpp rcl_interfaces sensor_msgs std_msgs tf2 tf2_ros)
+target_link_libraries(dual_lidar_fusion_node ${livox_typesupport})
+
+install(TARGETS dual_lidar_fusion_node DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config launch rviz DESTINATION share/${PROJECT_NAME})
+ament_package()
