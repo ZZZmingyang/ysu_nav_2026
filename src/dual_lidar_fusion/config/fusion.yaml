@@ -4,10 +4,12 @@
     primary_topic: livox/lidar
     secondary_topic: agras/livox/lidar
     output_topic: livox/lidar_fused
+    pointcloud2_topic: livox/lidar_fused/pointcloud
     preview_topic: livox/lidar_fused_preview
     primary_frame: front_mid360
     secondary_frame: agras_mid360
     publish_preview: true
+    publish_pointcloud2: false
     window_ms: 50
     max_wait_ms: 120
     max_input_span_ms: 150

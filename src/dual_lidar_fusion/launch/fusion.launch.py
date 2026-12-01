@@ -11,7 +11,11 @@ def launch_fusion(context):
     def value(name):
         return LaunchConfiguration(name).perform(context)
 
-    overrides = {name: value(name) for name in ('mode', 'output_topic') if value(name)}
+    overrides = {name: value(name)
+                 for name in ('mode', 'output_topic', 'pointcloud2_topic') if value(name)}
+    publish_pointcloud2 = value('publish_pointcloud2')
+    if publish_pointcloud2:
+        overrides['publish_pointcloud2'] = publish_pointcloud2 == 'true'
     return [Node(
         package='dual_lidar_fusion',
         executable='dual_lidar_fusion_node',
@@ -29,5 +33,7 @@ def generate_launch_description():
         DeclareLaunchArgument('namespace', default_value=''),
         DeclareLaunchArgument('mode', default_value='', choices=['', 'single', 'dual', 'auto']),
         DeclareLaunchArgument('output_topic', default_value=''),
+        DeclareLaunchArgument('pointcloud2_topic', default_value=''),
+        DeclareLaunchArgument('publish_pointcloud2', default_value='', choices=['', 'true', 'false']),
         OpaqueFunction(function=launch_fusion),
     ])

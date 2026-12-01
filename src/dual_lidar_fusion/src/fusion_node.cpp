@@ -7,6 +7,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -62,14 +63,14 @@ struct Input
 };
 
 #pragma pack(push, 1)
-struct PreviewPoint
+struct PackedPoint
 {
   float x, y, z, intensity;
   uint8_t tag, line;
   double timestamp;
 };
 #pragma pack(pop)
-static_assert(sizeof(PreviewPoint) == 26);
+static_assert(sizeof(PackedPoint) == 26);
 
 class FusionNode : public rclcpp::Node
 {
@@ -95,9 +96,12 @@ public:
     const auto points = parameter("max_points_per_window", int64_t{100000});
     const auto lidar_id = parameter("fused_lidar_id", int64_t{0});
     const bool publish_preview = parameter("publish_preview", true);
+    const bool publish_pointcloud2 = parameter("publish_pointcloud2", false);
     const auto primary_topic = parameter("primary_topic", std::string("livox/lidar"));
     const auto secondary_topic = parameter("secondary_topic", std::string("agras/livox/lidar"));
     const auto output_topic = parameter("output_topic", std::string("livox/lidar_fused"));
+    const auto pointcloud2_topic =
+      parameter("pointcloud2_topic", std::string("livox/lidar_fused/pointcloud"));
     const auto preview_topic = parameter("preview_topic", std::string("livox/lidar_fused_preview"));
     const auto sync_topic = parameter("sync_status_topic", std::string("lidar_fusion/sync_verified"));
 
@@ -122,22 +126,23 @@ public:
     max_points_per_window_ = static_cast<size_t>(points);
     fused_lidar_id_ = static_cast<uint8_t>(lidar_id);
 
-    const auto resolve = [this](const std::string & name) {
-      return get_node_topics_interface()->resolve_topic_name(name);
+    std::set<std::string> resolved_topics;
+    const auto add_topic = [this, &resolved_topics](const std::string & name) {
+      return resolved_topics.insert(get_node_topics_interface()->resolve_topic_name(name)).second;
     };
-    if (resolve(primary_topic) == resolve(secondary_topic) ||
-      resolve(output_topic) == resolve(primary_topic) ||
-      resolve(output_topic) == resolve(secondary_topic) ||
-      (publish_preview &&
-      (resolve(preview_topic) == resolve(output_topic) ||
-      resolve(preview_topic) == resolve(primary_topic) ||
-      resolve(preview_topic) == resolve(secondary_topic))))
+    if (!add_topic(primary_topic) || !add_topic(secondary_topic) || !add_topic(output_topic) ||
+      (publish_preview && !add_topic(preview_topic)) ||
+      (publish_pointcloud2 && !add_topic(pointcloud2_topic)))
     {
       throw std::invalid_argument("Fusion inputs and outputs must use distinct topics");
     }
 
     const auto input_qos = rclcpp::SensorDataQoS().keep_last(16);
     output_ = create_publisher<Cloud>(output_topic, rclcpp::QoS(16));
+    if (publish_pointcloud2) {
+      pointcloud2_ =
+        create_publisher<sensor_msgs::msg::PointCloud2>(pointcloud2_topic, rclcpp::SensorDataQoS());
+    }
     if (publish_preview && mode_ != "single") {
       preview_ = create_publisher<sensor_msgs::msg::PointCloud2>(preview_topic, rclcpp::SensorDataQoS());
     }
@@ -293,7 +298,7 @@ private:
         fused = build(front->second.points, &back->second.points);
       }
       if (preview_ && fused) {
-        preview_->publish(buildPreview(*fused));
+        preview_->publish(buildPointCloud2(*fused));
         ++preview_windows_;
       }
       if (mode_ != "single" && !matched) {
@@ -302,6 +307,9 @@ private:
       if (verified_pair || (mode_ != "dual" && !front->second.overflow)) {
         auto output = verified_pair ? std::move(fused) : build(front->second.points, nullptr);
         last_output_points_ = output->point_num;
+        if (pointcloud2_) {
+          pointcloud2_->publish(buildPointCloud2(*output));
+        }
         output_->publish(std::move(output));
         active_ = verified_pair ? "dual" : "single";
         verified_pair ? ++dual_windows_ : ++single_windows_;
@@ -362,7 +370,7 @@ private:
     return output;
   }
 
-  sensor_msgs::msg::PointCloud2 buildPreview(const Cloud & cloud) const
+  sensor_msgs::msg::PointCloud2 buildPointCloud2(const Cloud & cloud) const
   {
     using Field = sensor_msgs::msg::PointField;
     sensor_msgs::msg::PointCloud2 out;
@@ -370,7 +378,7 @@ private:
     out.height = 1;
     out.width = cloud.point_num;
     out.is_dense = true;
-    out.point_step = sizeof(PreviewPoint);
+    out.point_step = sizeof(PackedPoint);
     out.row_step = out.width * out.point_step;
     const auto field = [&out](const char * name, uint32_t offset, uint8_t type) {
       auto & f = out.fields.emplace_back();
@@ -389,7 +397,7 @@ private:
     out.data.resize(out.row_step);
     size_t index = 0;
     for (const auto & p : cloud.points) {
-      const PreviewPoint packed{p.x, p.y, p.z, static_cast<float>(p.reflectivity), p.tag, p.line,
+      const PackedPoint packed{p.x, p.y, p.z, static_cast<float>(p.reflectivity), p.tag, p.line,
         static_cast<double>(cloud.timebase + p.offset_time)};
       std::memcpy(out.data.data() + index * out.point_step, &packed, sizeof(packed));
       ++index;
@@ -462,6 +470,7 @@ private:
   rclcpp::Subscription<Cloud>::SharedPtr primary_, secondary_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sync_;
   rclcpp::Publisher<Cloud>::SharedPtr output_;
+  rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pointcloud2_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr preview_;
   rclcpp::Publisher<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diagnostics_;
   rclcpp::TimerBase::SharedPtr drain_timer_, diagnostic_timer_;

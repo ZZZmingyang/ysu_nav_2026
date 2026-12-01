@@ -35,6 +35,8 @@ def launch_experiment(context):
             'namespace': namespace,
             'mode': value('mode'),
             'output_topic': value('fused_topic'),
+            'pointcloud2_topic': value('pointcloud2_topic'),
+            'publish_pointcloud2': value('publish_pointcloud2'),
         }.items(),
     )
     point_lio_parameters = [point_lio_file]
@@ -60,6 +62,8 @@ def generate_launch_description():
         DeclareLaunchArgument('point_lio_params_file', default_value=''),
         DeclareLaunchArgument('point_lio_gravity_params_file', default_value=''),
         DeclareLaunchArgument('fused_topic', default_value='livox/lidar_fused'),
+        DeclareLaunchArgument('pointcloud2_topic', default_value=''),
+        DeclareLaunchArgument('publish_pointcloud2', default_value='', choices=['', 'true', 'false']),
         DeclareLaunchArgument('imu_topic', default_value='livox/imu'),
         OpaqueFunction(function=launch_experiment),
     ])

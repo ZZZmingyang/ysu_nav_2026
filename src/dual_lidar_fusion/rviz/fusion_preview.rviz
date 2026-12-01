@@ -34,6 +34,26 @@ Visualization Manager:
       Channel Name: intensity
       Autocompute Intensity Bounds: true
       Use rainbow: true
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Point-LIO Input Cloud
+      Enabled: false
+      Value: false
+      Topic:
+        Value: /fusion_test/livox/lidar_fused/pointcloud
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 5
+        Filter size: 10
+      Style: Points
+      Size (Pixels): 3
+      Alpha: 0.8
+      Decay Time: 0.3
+      Position Transformer: XYZ
+      Color Transformer: Intensity
+      Channel Name: intensity
+      Autocompute Intensity Bounds: true
+      Use rainbow: true
   Enabled: true
   Global Options:
     Fixed Frame: front_mid360

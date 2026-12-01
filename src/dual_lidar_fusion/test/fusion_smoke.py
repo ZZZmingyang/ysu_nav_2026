@@ -14,7 +14,7 @@ from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import TransformStamped
 from livox_ros_driver2.msg import CustomMsg, CustomPoint
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import PointCloud2, PointField
 from std_msgs.msg import Bool
 from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
 
@@ -42,16 +42,41 @@ def packet(window, secondary=False, *, malformed=False):
     return msg
 
 
-def test_mode(mode, *, use_default=False):
+def assert_mirror(cloud, mirror):
+    assert mirror.header == cloud.header
+    assert mirror.width == cloud.point_num and mirror.height == 1
+    assert mirror.point_step == 26 and mirror.row_step == 26 * cloud.point_num
+    assert [(f.name, f.offset, f.datatype, f.count) for f in mirror.fields] == [
+        ('x', 0, PointField.FLOAT32, 1),
+        ('y', 4, PointField.FLOAT32, 1),
+        ('z', 8, PointField.FLOAT32, 1),
+        ('intensity', 12, PointField.FLOAT32, 1),
+        ('tag', 16, PointField.UINT8, 1),
+        ('line', 17, PointField.UINT8, 1),
+        ('timestamp', 18, PointField.FLOAT64, 1),
+    ]
+    assert list(struct.iter_unpack('<ffffBBd', mirror.data)) == [
+        (p.x, p.y, p.z, float(p.reflectivity), p.tag, p.line, float(cloud.timebase + p.offset_time))
+        for p in cloud.points
+    ]
+
+
+def test_mode(mode, *, use_default=False, mirror_enabled=True):
     ns = f'/test_fusion_{mode}'
     node = rclpy.create_node(f'tester_{mode}')
     received, previews, diagnostics = [], [], []
+    mirrors = {}
+    mirror_topic = 'output_cloud' if mode == 'dual' else 'livox/lidar_fused/pointcloud'
+    mirror_path = ns + '/' + mirror_topic
     primary = node.create_publisher(CustomMsg, ns + '/livox/lidar', 16)
     secondary = node.create_publisher(CustomMsg, ns + '/agras/livox/lidar', 16)
     gate = node.create_publisher(Bool, ns + '/lidar_fusion/sync_verified', 5)
     node.create_subscription(CustomMsg, ns + '/livox/lidar_fused', received.append, 16)
     node.create_subscription(PointCloud2, ns + '/livox/lidar_fused_preview',
                              previews.append, qos_profile_sensor_data)
+    node.create_subscription(
+        PointCloud2, mirror_path,
+        lambda msg: mirrors.update({stamp_ns(msg.header.stamp): msg}), qos_profile_sensor_data)
     node.create_subscription(DiagnosticArray, ns + '/lidar_fusion/diagnostics', diagnostics.append, 10)
     broadcaster = StaticTransformBroadcaster(node)
     tf = TransformStamped()
@@ -94,6 +119,10 @@ def test_mode(mode, *, use_default=False):
                    f'namespace:={ns}', f'params_file:={params}']
         if not use_default:
             command.append(f'mode:={mode}')
+        if mirror_enabled:
+            command.append('publish_pointcloud2:=true')
+        if mode == 'dual':
+            command.append(f'pointcloud2_topic:={mirror_topic}')
         proc = subprocess.Popen(
             command,
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
@@ -101,6 +130,10 @@ def test_mode(mode, *, use_default=False):
         try:
             wait_for(lambda: primary.get_subscription_count() and
                      (mode == 'single' or secondary.get_subscription_count() and gate.get_subscription_count()))
+            if mirror_enabled:
+                wait_for(lambda: node.count_publishers(mirror_path) == 1)
+            else:
+                assert node.count_publishers(mirror_path) == 0
             if mode != 'single':
                 wait_for(lambda: node.count_subscribers('/tf_static') > 0)
                 broadcaster.sendTransform(tf)
@@ -113,7 +146,7 @@ def test_mode(mode, *, use_default=False):
                 assert received and not previews
                 assert all(p.tag == 7 for m in received for p in m.points)
             elif mode == 'dual':
-                assert not received and previews
+                assert not received and not mirrors and previews
             else:
                 assert received and all(p.tag == 7 for m in received for p in m.points)
 
@@ -133,6 +166,8 @@ def test_mode(mode, *, use_default=False):
                 assert all(p.line == 2 and p.reflectivity == 50 for p in dual.points)
                 assert all(math.isclose(value, expected, abs_tol=1e-5) for value, expected in
                            zip((dual.points[1].x, dual.points[1].y, dual.points[1].z), (1., 3., 3.)))
+                wait_for(lambda: dual.timebase in mirrors)
+                assert_mirror(dual, mirrors[dual.timebase])
 
                 count = len(received)
                 frames(10, 15, agras=False, verified=True)
@@ -141,6 +176,9 @@ def test_mode(mode, *, use_default=False):
                 assert len(received) > count if mode == 'auto' else len(received) == count
                 if mode == 'auto':
                     assert all(m.point_num == 2 for m in received[count:])
+                    fallback = received[-1]
+                    wait_for(lambda: fallback.timebase in mirrors)
+                    assert_mirror(fallback, mirrors[fallback.timebase])
                 count = len(received)
                 frames(15, 20, verified=True)
                 wait_for(lambda: any(m.point_num == 4 for m in received[count:]))
@@ -177,6 +215,17 @@ def test_mode(mode, *, use_default=False):
                     e.key == 'secondary.rejected_frames' and int(e.value) >= 3
                     for e in diagnostics[-1].status[0].values), seconds=4)
 
+            if mirror_enabled:
+                assert received
+                wait_for(lambda: received[-1].timebase in mirrors)
+                outputs = {msg.timebase: msg for msg in received}
+                assert mirrors.keys() <= outputs.keys()
+                for stamp, mirror in mirrors.items():
+                    assert_mirror(outputs[stamp], mirror)
+            else:
+                assert not mirrors
+                assert node.count_publishers(mirror_path) == 0
+
             previous_end = -1
             for msg in received:
                 assert msg.header.frame_id == 'front_mid360'
@@ -185,7 +234,7 @@ def test_mode(mode, *, use_default=False):
                 offsets = [p.offset_time for p in msg.points]
                 assert offsets[0] == 0 and offsets == sorted(offsets) and offsets[-1] < WINDOW
                 previous_end = msg.timebase + offsets[-1]
-            print(f'PASS {mode}: primary/dual publication, TF, point timestamps and input failure policy',
+            print(f'PASS {mode}: publication, TF, timestamps, fallback, mirror={mirror_enabled}',
                   flush=True)
         except BaseException:
             log.seek(0)
@@ -206,6 +255,7 @@ if __name__ == '__main__':
     rclpy.init()
     try:
         test_mode('single')
+        test_mode('single', mirror_enabled=False)
         test_mode('dual')
         test_mode('auto', use_default=True)
     finally:
