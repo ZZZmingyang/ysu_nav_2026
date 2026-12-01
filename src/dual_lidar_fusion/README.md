@@ -29,6 +29,8 @@
 
 ## 构建与部署
 
+北极熊实车导航的普通入口和静态地图入口都支持 `lidar_mode`。默认 `single` 只启动普通 MID360 驱动。`dual` 和 `auto` 自动启动 Agras，继续使用普通 MID360 的 IMU。实车入口可用 `agras_config` 指定 Agras 设备 YAML。启动前按实际主机 IP 和设备目的地址核对两份驱动配置，ROS 相关终端使用同一域，例如 `ROS_DOMAIN_ID=6`。以下章节给出单独运行融合和 Point-LIO 实验的步骤。
+
 在 Ubuntu 22.04、ROS 2 Humble 环境中，按哨兵工作区的依赖说明准备 Livox SDK2、Point-LIO 和常规 ROS 依赖。普通 Git 克隆已包含本项目的两个驱动和融合源码。工控机容器使用 host 网络。在导航仓库根目录执行：
 
 ```bash

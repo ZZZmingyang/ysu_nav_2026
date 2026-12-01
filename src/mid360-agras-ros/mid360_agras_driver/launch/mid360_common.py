@@ -119,6 +119,7 @@ def build(default_xfer, default_rviz):
             raise ValueError("RViz 需要 PointCloud2，使用 xfer_format:=0")
 
         namespace = value("namespace") or None
+        shutdown_on_exit = parse_bool(value("shutdown_on_exit"))
         actions = [
             Node(
                 package=DRIVER,
@@ -127,7 +128,7 @@ def build(default_xfer, default_rviz):
                 namespace=namespace,
                 output="screen",
                 parameters=[params],
-                on_exit=[Shutdown(reason="Agras 驱动已退出")],
+                on_exit=[Shutdown(reason="Agras 驱动已退出")] if shutdown_on_exit else None,
             )
         ]
         if show_rviz:
@@ -152,6 +153,8 @@ def build(default_xfer, default_rviz):
         DeclareLaunchArgument("params_file", default_value=str(default_ros), description="ROS 参数 YAML"),
         DeclareLaunchArgument("rviz", default_value="true" if default_rviz else "false"),
         DeclareLaunchArgument("namespace", default_value=""),
+        DeclareLaunchArgument("shutdown_on_exit", default_value="true", choices=["true", "false"],
+                              description="Agras 驱动退出时是否关闭整个 Launch"),
     ]
     arguments.extend(DeclareLaunchArgument(name, default_value="") for name in parameters)
     return LaunchDescription(arguments + [OpaqueFunction(function=setup)])

@@ -17,7 +17,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, TextSubstitution
@@ -52,6 +52,13 @@ def generate_launch_description():
         "namespace",
         default_value="",
         description="Top-level namespace",
+    )
+
+    declare_lidar_mode_cmd = DeclareLaunchArgument(
+        "lidar_mode",
+        default_value="single",
+        choices=["single", "auto", "dual"],
+        description="LiDAR fusion mode for Point-LIO",
     )
 
     declare_slam_cmd = DeclareLaunchArgument(
@@ -173,6 +180,16 @@ def generate_launch_description():
         parameters=[configured_params],
     )
 
+    start_lidar_bringup_cmd = GroupAction([
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(launch_dir, "lidar_fusion_bringup.launch.py")),
+            launch_arguments={
+                "namespace": namespace,
+                "lidar_mode": LaunchConfiguration("lidar_mode"),
+            }.items(),
+        ),
+    ])
+
     rviz_cmd = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(launch_dir, "rviz_launch.py")),
         condition=IfCondition(use_rviz),
@@ -214,6 +231,7 @@ def generate_launch_description():
 
     # Declare the launch options
     ld.add_action(declare_namespace_cmd)
+    ld.add_action(declare_lidar_mode_cmd)
     ld.add_action(declare_slam_cmd)
     ld.add_action(declare_world_cmd)
     ld.add_action(declare_map_yaml_cmd)
@@ -231,6 +249,7 @@ def generate_launch_description():
     # Add the actions to launch all of the navigation nodes
     ld.add_action(start_robot_state_publisher_cmd)
     ld.add_action(start_livox_ros_driver2_node)
+    ld.add_action(start_lidar_bringup_cmd)
     ld.add_action(bringup_cmd)
     ld.add_action(joy_teleop_cmd)
     ld.add_action(rviz_cmd)
