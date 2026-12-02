@@ -56,7 +56,7 @@ Visualization Manager:
       Enabled: true
       Invert Rainbow: false
       Max Color: 255; 255; 255
-      Max Intensity: 173
+      Max Intensity: 162
       Min Color: 0; 0; 0
       Min Intensity: 0
       Name: PointCloud2
@@ -94,7 +94,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 20.532987594604492
+      Distance: 20.776626586914062
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -109,10 +109,10 @@ Visualization Manager:
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.61979740858078
+      Pitch: 0.8397972583770752
       Target Frame: <Fixed Frame>
       Value: Orbit (rviz)
-      Yaw: 1.6118686199188232
+      Yaw: 2.546877384185791
     Saved: ~
 Window Geometry:
   Displays:

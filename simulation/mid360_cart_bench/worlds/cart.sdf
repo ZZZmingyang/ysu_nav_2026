@@ -1,0 +1,164 @@
+<?xml version="1.0" ?>
+<sdf version="1.8">
+  <world name="cart_bench">
+    <physics name="step" type="ignored">
+      <max_step_size>0.005</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="ignition-gazebo-physics-system" name="ignition::gazebo::systems::Physics"/>
+    <plugin filename="ignition-gazebo-sensors-system" name="ignition::gazebo::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="ignition-gazebo-contact-system" name="ignition::gazebo::systems::Contact"/>
+    <model name="floor">
+      <static>true</static>
+      <link name="ground">
+        <collision name="floor_collision">
+          <pose>0 0 -0.05 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>20 20 0.1</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="floor_visual">
+          <pose>0 0 -0.05 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>20 20 0.1</size>
+            </box>
+          </geometry>
+        </visual>
+      </link>
+    </model>
+    <model name="box">
+      <static>true</static>
+      <pose>1.50 0 0.125 0 0 0</pose>
+      <link name="box_link">
+        <collision name="obstacle_collision">
+          <pose>0 0 0 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.50 0.50 0.25</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="obstacle_visual">
+          <pose>0 0 0 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.50 0.50 0.25</size>
+            </box>
+          </geometry>
+        </visual>
+      </link>
+    </model>
+    <model name="cart">
+      <link name="base_link">
+        <inertial>
+          <pose>0 0 0.08 0 0 0</pose>
+          <mass>2</mass>
+          <inertia>
+            <ixx>0.03</ixx>
+            <iyy>0.03</iyy>
+            <izz>0.05</izz>
+          </inertia>
+        </inertial>
+        <collision name="body_collision">
+          <!-- VelocityControl models a planar cart. Its underside slides on the floor. -->
+          <surface><friction><ode><mu>0.001</mu><mu2>0.001</mu2></ode></friction></surface>
+          <pose>0 0 0.08 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.22</radius>
+              <length>0.16</length>
+            </cylinder>
+          </geometry>
+        </collision>
+        <visual name="body_visual">
+          <pose>0 0 0.08 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.22</radius>
+              <length>0.16</length>
+            </cylinder>
+          </geometry>
+        </visual>
+        <sensor name="bumper" type="contact">
+          <always_on>true</always_on>
+          <update_rate>100</update_rate>
+          <topic>/bench/bumper</topic>
+          <contact>
+            <collision>body_collision</collision>
+          </contact>
+        </sensor>
+        <sensor name="upper" type="gpu_lidar">
+          <pose>0 0 0.68 0 0 0</pose>
+          <ignition_frame_id>upper</ignition_frame_id>
+          <topic>/bench/upper</topic>
+          <always_on>true</always_on>
+          <update_rate>10</update_rate>
+          <ray>
+            <scan>
+              <horizontal>
+                <samples>360</samples>
+                <resolution>1</resolution>
+                <min_angle>-3.141593</min_angle>
+                <max_angle>3.141593</max_angle>
+              </horizontal>
+              <vertical>
+                <samples>32</samples>
+                <resolution>1</resolution>
+                <min_angle>-0.122173</min_angle>
+                <max_angle>0.907571</max_angle>
+              </vertical>
+            </scan>
+            <range>
+              <min>0.1</min>
+              <max>12</max>
+              <resolution>0.01</resolution>
+            </range>
+          </ray>
+        </sensor>
+        <sensor name="lower" type="gpu_lidar">
+          <pose>0 0 0.27 0 0 0</pose>
+          <ignition_frame_id>lower</ignition_frame_id>
+          <topic>/bench/lower</topic>
+          <always_on>true</always_on>
+          <update_rate>10</update_rate>
+          <ray>
+            <scan>
+              <horizontal>
+                <samples>360</samples>
+                <resolution>1</resolution>
+                <min_angle>-3.141593</min_angle>
+                <max_angle>3.141593</max_angle>
+              </horizontal>
+              <vertical>
+                <samples>32</samples>
+                <resolution>1</resolution>
+                <min_angle>-0.122173</min_angle>
+                <max_angle>0.907571</max_angle>
+              </vertical>
+            </scan>
+            <range>
+              <min>0.1</min>
+              <max>12</max>
+              <resolution>0.01</resolution>
+            </range>
+          </ray>
+        </sensor>
+      </link>
+      <plugin filename="ignition-gazebo-velocity-control-system" name="ignition::gazebo::systems::VelocityControl">
+        <topic>/cmd_vel</topic>
+      </plugin>
+      <plugin filename="ignition-gazebo-odometry-publisher-system" name="ignition::gazebo::systems::OdometryPublisher">
+        <odom_frame>odom</odom_frame>
+        <robot_base_frame>base_link</robot_base_frame>
+        <odom_topic>/odom</odom_topic>
+        <tf_topic>/tf</tf_topic>
+        <odom_publish_frequency>30</odom_publish_frequency>
+      </plugin>
+    </model>
+  </world>
+</sdf>
