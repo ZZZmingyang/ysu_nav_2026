@@ -1,0 +1,16 @@
+[Unit]
+Description=Verify both Livox clocks on %I
+Wants=lidar-ptp@%i.service
+After=lidar-ptp@%i.service
+
+[Service]
+RuntimeDirectory=lidar-ptp
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+UMask=0022
+ExecStart=/usr/bin/python3 /usr/local/lib/lidar-ptp/mid360_ptp_guard.py capture --interface %I --master-socket /run/lidar-ptp-master/master.sock --state /run/lidar-ptp/state.json
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

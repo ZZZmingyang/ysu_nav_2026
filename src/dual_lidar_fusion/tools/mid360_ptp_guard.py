@@ -9,6 +9,7 @@ import re
 import socket
 import struct
 import subprocess
+import sys
 import time
 
 
@@ -167,7 +168,12 @@ def main():
     relay.add_argument('--state', required=True, type=Path)
     relay.add_argument('--topic', default='/lidar_fusion/sync_verified')
     relay.set_defaults(handler=publish)
-    args = parser.parse_args()
+    argv = sys.argv[1:]
+    if argv[:1] == ['publish']:
+        # ROS launch appends remappings such as __ns. Capture also runs on hosts without ROS.
+        from rclpy.utilities import remove_ros_args
+        argv = remove_ros_args(args=sys.argv)[1:]
+    args = parser.parse_args(argv)
     if getattr(args, 'max_skew_ms', 1) < 1:
         parser.error('max-skew-ms must be positive')
     args.handler(args)

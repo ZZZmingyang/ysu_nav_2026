@@ -39,37 +39,39 @@ colcon build --symlink-install --packages-up-to mid360_agras_driver dual_lidar_f
 source install/setup.bash
 ```
 
-工控机实测地址为主机 `192.168.1.20`、普通 MID360 `192.168.1.107`、Agras `192.168.1.10`。普通 MID360 使用 [工控机配置](config/mid360_ipc.json)。该配置只用于本融合链路，原导航入口使用其自身设备配置。
+实车默认地址为工控机雷达网口 `192.168.1.20/24`、普通 MID360 `192.168.1.107`、Agras `192.168.1.10`。两台雷达发往同一主机，点云和 IMU 的目标 UDP 端口分别为普通 MID360 的 56301/56401、Agras 的 60001/60003。
 
-### 1. 建立公共时钟
+### 1. 配置工控机公共时钟（一次性）
 
-在工控机专用的雷达网络上只运行一个主时钟。本机试验使用 LinuxPTP 的 **PTPv2 UDP/IPv4、E2E、软件时间戳**配置。工程自带 [试验主时钟配置](config/ptpv2_bench.cfg)。以下命令在工控机宿主机上运行，示例的 `enp1s0` 应替换为实际雷达网口：
-
-```bash
-install -d -m 0700 /tmp/rm-sentry-ptp
-sudo ptp4l -i enp1s0 -m -f src/dual_lidar_fusion/config/ptpv2_bench.cfg \
-  --uds_address /tmp/rm-sentry-ptp/master.sock
-```
-
-另开终端，在同一宿主机运行只读监测。需要 LinuxPTP 的 `pmc` 和 Linux 原始套接字权限。
+在工控机宿主机上把雷达专用网口设为静态 `192.168.1.20/24`。用 `ip -br -4 addr` 确认承载该地址的接口名。以下命令从导航仓库根目录执行，示例中的 `enp1s0` 要换成实际接口。该雷达网络应只有一个 PTP 主时钟，先结束之前手动运行的雷达 `ptp4l` 和抓包监测进程。
 
 ```bash
-sudo python3 src/dual_lidar_fusion/tools/mid360_ptp_guard.py capture \
-  --interface enp1s0 --master-socket /tmp/rm-sentry-ptp/master.sock \
-  --state /tmp/rm-sentry-ptp/state.json
+sudo apt-get install linuxptp
+pkg=src/dual_lidar_fusion
+sudo install -D -m 0644 "$pkg/config/ptpv2_bench.cfg" /etc/lidar-ptp/ptpv2_bench.cfg
+sudo install -D -m 0644 "$pkg/tools/mid360_ptp_guard.py" /usr/local/lib/lidar-ptp/mid360_ptp_guard.py
+sudo install -m 0644 "$pkg"/systemd/*.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now lidar-ptp-guard@enp1s0.service
+systemctl status lidar-ptp@enp1s0.service lidar-ptp-guard@enp1s0.service
 ```
 
-监测器通过 `pmc` 核对主时钟状态，同时检查两台雷达的四路 UDP 数据。四路持续使用同步时间且通过时间范围、连续性和新鲜度检查后，才生成有效状态。可重复传入 `--stream IP:PORT`，为两台雷达各指定点云与 IMU 的实际源 IP 和目标端口。默认 20 ms 只用于时钟状态检查。运动中逐点对齐误差应通过独立实测评估。
+监测服务会启动同一网口的 PTPv2 UDP/IPv4 主时钟。它用 `pmc` 检查主时钟，并检查两台雷达的四路 UDP 数据，向 `/run/lidar-ptp/state.json` 写入验证状态。对时服务成功启动和雷达已经锁定是两个独立状态。
 
-在 ROS 容器中将状态目录挂载为只读，再启动状态发布：
+创建工控机 ROS 容器时添加以下目录挂载。挂载整个目录可使容器看到监测进程原子替换后的状态文件。已有容器需要在创建配置中添加挂载并重新创建。
 
 ```bash
-ros2 run dual_lidar_fusion mid360_ptp_guard publish \
-  --state /tmp/rm-sentry-ptp/state.json \
-  --topic /fusion_lio_test/lidar_fusion/sync_verified
+-v /run/lidar-ptp:/run/lidar-ptp:ro
 ```
 
-状态文件、监测实例和 ROS 发布实例应位于同一台工控机。任一路失去同步、状态过期或检测到时间跳变时，融合节点会停止双路输出。使用 `auto` 时按表中的规则回退。
+实车 Launch 在 `dual`、`auto` 模式下自动发布当前命名空间的 `lidar_fusion/sync_verified`，继承 `ROS_DOMAIN_ID`（本车使用 6）。状态文件缺失、过期或有数据流失锁时，验证为假。`auto` 使用主雷达，`dual` 等待有效双路数据。`single` 无需配置 PTP。
+
+下面的独立实验入口只启动融合或建图。使用该入口时，另开一个已加载工作区的 ROS 终端发布验证状态，话题前缀与实验命名空间一致。
+
+```bash
+export ROS_DOMAIN_ID=6
+ros2 run dual_lidar_fusion mid360_ptp_guard publish --state /run/lidar-ptp/state.json --topic /fusion_lio_test/lidar_fusion/sync_verified
+```
 
 ### 2. 启动两个驱动与 TF
 

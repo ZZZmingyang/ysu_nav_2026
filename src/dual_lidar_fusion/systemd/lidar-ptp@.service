@@ -1,0 +1,11 @@
+[Unit]
+Description=Livox radar PTP master on %I
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+RuntimeDirectory=lidar-ptp-master
+RuntimeDirectoryMode=0700
+ExecStart=/usr/sbin/ptp4l -i %I -f /etc/lidar-ptp/ptpv2_bench.cfg --uds_address /run/lidar-ptp-master/master.sock -m
+Restart=on-failure
+RestartSec=3

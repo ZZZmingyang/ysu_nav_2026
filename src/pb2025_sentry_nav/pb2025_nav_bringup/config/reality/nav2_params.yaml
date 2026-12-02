@@ -6,7 +6,7 @@ livox_ros_driver2:
     publish_freq: 20.0                                  # frequency of publish, 5.0, 10.0, 20.0, 50.0, etc.
     output_data_type: 0
     frame_id: front_mid360
-    user_config_path: $(find-pkg-share pb2025_nav_bringup)/config/reality/mid360_user_config.json
+    user_config_path: $(find-pkg-share dual_lidar_fusion)/config/mid360_ipc.json
     cmdline_input_bd_code: livox0000000001
     lvx_file_path: ""
 

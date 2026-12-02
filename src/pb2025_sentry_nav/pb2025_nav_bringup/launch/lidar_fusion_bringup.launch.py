@@ -3,6 +3,7 @@ from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDesc
 from launch.conditions import LaunchConfigurationNotEquals
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
 
@@ -55,5 +56,14 @@ def generate_launch_description():
             description="Agras device YAML for dual and auto modes",
         ),
         agras,
+        Node(
+            package="dual_lidar_fusion",
+            executable="mid360_ptp_guard",
+            namespace=namespace,
+            arguments=["publish", "--state", "/run/lidar-ptp/state.json",
+                       "--topic", "lidar_fusion/sync_verified"],
+            condition=LaunchConfigurationNotEquals("lidar_mode", "single"),
+            output="screen",
+        ),
         fusion,
     ])
