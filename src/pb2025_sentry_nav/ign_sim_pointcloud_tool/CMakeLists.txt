@@ -32,6 +32,8 @@ rclcpp_components_register_node(${PROJECT_NAME}
   EXECUTABLE ${PROJECT_NAME}_node
 )
 
+ament_auto_add_executable(cart_snapshot tools/cart_snapshot.cpp)
+
 #############
 ## Testing ##
 #############

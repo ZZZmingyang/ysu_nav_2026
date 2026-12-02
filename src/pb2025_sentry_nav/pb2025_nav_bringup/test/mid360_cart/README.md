@@ -6,13 +6,19 @@
 
 ## 在 Humble 容器复现
 
-从仓库根目录运行以下命令。选择两个空闲的相邻 ROS 域，脚本依次为每种模式启动新的 Gazebo 和 Nav2。每轮结束时关闭进程，输出目录包含运行日志及 JSON 记录。
+在已安装项目依赖的 Humble 工作区中，从仓库根目录运行以下命令。选择两个空闲的相邻 ROS 域，脚本依次为每种模式启动新的 Gazebo 和 Nav2。每轮结束时关闭进程，输出目录包含运行日志及 JSON 记录。
 
 ```bash
 source /opt/ros/humble/setup.bash
-colcon build --base-paths simulation --packages-select mid360_cart_bench
+colcon build --symlink-install --packages-select ign_sim_pointcloud_tool rmu_gazebo_simulator pb2025_nav_bringup
 source install/setup.bash
-ROS_DOMAIN_ID=197 ros2 run mid360_cart_bench compare.sh
+ROS_DOMAIN_ID=197 ros2 run pb2025_nav_bringup compare_mid360_cart.sh
+```
+
+单独启动其中一轮可用现有入口。将 `lidar_mode` 设为 `single` 即可运行基线。
+
+```bash
+ros2 launch pb2025_nav_bringup rm_navigation_simulation_launch.py world:=mid360_cart lidar_mode:=dual
 ```
 
 ## 2026-12-02 验收
@@ -24,9 +30,9 @@ ROS_DOMAIN_ID=197 ros2 run mid360_cart_bench compare.sh
 | 发目标前最后 5 张局部地图，箱体区域致命栅格数（每张） | 0 | 18 |
 | Gazebo 底盘与箱子接触 | 首次接触后取消目标 | 0 次 |
 | Nav2 结果 | CANCELED | SUCCEEDED |
-| 终点位置误差 | 1.970 m | 0.098 m |
+| 终点位置误差 | 1.971 m | 0.096 m |
 
-dual 的轨迹最大横向偏移为 1.044 m。按底盘圆形轮廓及箱体边界计算，里程计采样点的最小净距为 0.512 m。接触传感器全程收到 4033 条消息，最大采样间隔为 0.005 s。独立验收脚本同时检查导航动作状态、0.10 m 到达容差、轨迹净距和箱体接触。
+dual 的轨迹最大横向偏移为 1.045 m。按底盘圆形轮廓及箱体边界计算，里程计采样点的最小净距为 0.514 m。接触传感器全程收到 4291 条消息，最大采样间隔为 0.005 s。独立验收脚本同时检查导航动作状态、0.10 m 到达容差、轨迹净距和箱体接触。
 
 ![两轮底盘中心的实际轨迹，圆圈表示各自终点的底盘轮廓](results/paths.svg)
 

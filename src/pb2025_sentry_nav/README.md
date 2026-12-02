@@ -140,6 +140,8 @@ colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 
 #### 2.3.1 仿真
 
+同一入口可用 `world:=mid360_cart lidar_mode:=dual` 启动双 MID360 独立底盘箱体测试，`lidar_mode:=single` 运行单雷达基线。两组均由该入口启动 Gazebo。[复现命令与验收记录](./pb2025_nav_bringup/test/mid360_cart/README.md)
+
 单机器人：
 
 导航模式：

@@ -18,8 +18,10 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
+    ExecuteProcess,
     IncludeLaunchDescription,
 )
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, TextSubstitution
 from launch_ros.actions import Node
@@ -45,6 +47,8 @@ def generate_launch_description():
         description="Path to the Ignition Gazebo GUI configuration file",
     )
 
+    headless = LaunchConfiguration("headless")
+
     # Launch Gazebo simulator
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -52,6 +56,7 @@ def generate_launch_description():
                 get_package_share_directory("ros_gz_sim"), "launch", "gz_sim.launch.py"
             )
         ),
+        condition=UnlessCondition(headless),
         launch_arguments={
             "gz_version": "6",
             "gz_args": [
@@ -60,6 +65,13 @@ def generate_launch_description():
                 ign_config_path,
             ],
         }.items(),
+    )
+
+    # Own the server process directly so launch can stop it between trials.
+    server = ExecuteProcess(
+        cmd=["ign", "gazebo", "-s", "-r", "--headless-rendering", world_sdf_path],
+        condition=IfCondition(headless),
+        output="screen",
     )
 
     robot_ign_bridge = Node(
@@ -72,9 +84,12 @@ def generate_launch_description():
 
     ld = LaunchDescription()
 
+    ld.add_action(DeclareLaunchArgument("headless", default_value="false",
+                                        description="Start the running server without a GUI"))
     ld.add_action(declare_world_sdf_path)
     ld.add_action(declare_ign_config_path)
     ld.add_action(gazebo)
+    ld.add_action(server)
     ld.add_action(robot_ign_bridge)
 
     return ld

@@ -13,6 +13,12 @@ find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
 endif()
 
+install(PROGRAMS
+  test/mid360_cart/compare_mid360_cart.sh
+  test/mid360_cart/measure_mid360_cart.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 ament_auto_package(
   INSTALL_TO_SHARE
   launch

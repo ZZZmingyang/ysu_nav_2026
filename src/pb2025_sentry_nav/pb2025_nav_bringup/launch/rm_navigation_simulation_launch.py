@@ -14,16 +14,81 @@
 
 
 import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+import xml.etree.ElementTree as ET
+
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.conditions import IfCondition
+from launch.actions import (DeclareLaunchArgument, GroupAction, IncludeLaunchDescription,
+                            OpaqueFunction, RegisterEventHandler)
+from launch.conditions import IfCondition, LaunchConfigurationEquals, LaunchConfigurationNotEquals
+from launch.event_handlers import OnShutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, TextSubstitution
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterFile
 from nav2_common.launch import RewrittenYaml
+
+
+def launch_mid360_cart(context):
+    mode = LaunchConfiguration('lidar_mode').perform(context)
+    simulator = Path(get_package_share_directory('rmu_gazebo_simulator'))
+    world = simulator / 'resource/worlds/mid360_cart.sdf'
+    nav = Path(get_package_share_directory('nav2_bringup'))
+    params = yaml.safe_load((nav / 'params/nav2_params.yaml').read_text())
+    # Both costmaps start free. The only way the box can enter either is a measured return.
+    for scope in ['local_costmap', 'global_costmap']:
+        cfg = params[scope][scope]['ros__parameters']
+        cfg.update(global_frame='odom', rolling_window=True, width=10, height=10,
+                   update_frequency=5.0, publish_frequency=5.0, track_unknown_space=False,
+                   plugins=['obstacle_layer', 'inflation_layer'])
+        layer = {'plugin': 'nav2_costmap_2d::ObstacleLayer',
+                 'observation_sources': 'snapshot',
+                 'snapshot': dict(topic='/bench/observations', data_type='PointCloud2',
+                                  marking=True, clearing=True, min_obstacle_height=0.04,
+                                  max_obstacle_height=1.0, obstacle_max_range=4.0,
+                                  raytrace_max_range=4.5)}
+        cfg['obstacle_layer'] = layer
+        cfg['inflation_layer'].update(inflation_radius=0.7)
+    controller = params['controller_server']['ros__parameters']
+    controller['general_goal_checker']['xy_goal_tolerance'] = 0.10
+    controller['FollowPath'] = {
+        'plugin': 'nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController',
+        'desired_linear_vel': 0.26,
+        'lookahead_dist': 0.35,
+        'use_velocity_scaled_lookahead_dist': False,
+        'rotate_to_heading_angular_vel': 0.6,
+        'use_collision_detection': True,
+    }
+    params['bt_navigator']['ros__parameters']['global_frame'] = 'odom'
+    with NamedTemporaryFile(mode='w', prefix='cart-nav-', suffix='.yaml', delete=False) as out:
+        yaml.safe_dump(params, out)
+
+    link = ET.parse(world).find(".//model[@name='cart']/link")
+    heights = {s: float(link.find(f"sensor[@name='{s}']/pose").text.split()[2])
+               for s in ['upper', 'lower']}
+    return [
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(simulator / 'launch/gazebo.launch.py')),
+            launch_arguments={'world_sdf_path': str(world), 'headless': 'true'}.items()),
+        Node(package='ros_gz_bridge', executable='parameter_bridge',
+             parameters=[{'config_file': str(simulator / 'config/mid360_cart_bridge.yaml')}]),
+        Node(package='ign_sim_pointcloud_tool', executable='cart_snapshot',
+             parameters=[{'mode': mode, 'upper_height': heights['upper'],
+                          'lower_height': heights['lower'], 'use_sim_time': True}]),
+        *[Node(package='tf2_ros', executable='static_transform_publisher',
+               arguments=['--z', str(z), '--frame-id', 'base_link', '--child-frame-id', sensor])
+          for sensor, z in heights.items()],
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(str(nav / 'launch/navigation_launch.py')),
+                                 launch_arguments={'use_sim_time': 'true', 'params_file': out.name,
+                                                   'namespace': '', 'use_composition': 'False',
+                                                   'log_level': 'warn'}.items()),
+        RegisterEventHandler(OnShutdown(on_shutdown=[
+            OpaqueFunction(function=lambda _: Path(out.name).unlink(missing_ok=True))])),
+    ]
 
 
 def generate_launch_description():
@@ -72,7 +137,7 @@ def generate_launch_description():
     declare_world_cmd = DeclareLaunchArgument(
         "world",
         default_value="rmuc_2025",
-        description="Select world: 'rmul_2024' or 'rmuc_2024' or 'rmul_2025' or 'rmuc_2025' (map file share the same name as the this parameter)",
+        description="Select world: 'rmul_2024' or 'rmuc_2024' or 'rmul_2025' or 'rmuc_2025'; 'mid360_cart' runs the low-obstacle test world",
     )
 
     declare_map_yaml_cmd = DeclareLaunchArgument(
@@ -205,9 +270,16 @@ def generate_launch_description():
     ld.add_action(declare_use_respawn_cmd)
 
     # Add the actions to launch all of the navigation nodes
-    ld.add_action(start_velodyne_convert_tool)
-    ld.add_action(bringup_cmd)
-    ld.add_action(joy_teleop_cmd)
-    ld.add_action(rviz_cmd)
+    ld.add_action(DeclareLaunchArgument(
+        "lidar_mode", default_value="single", choices=["single", "dual"],
+        description="LiDAR input for the mid360_cart test world",
+    ))
+    ld.add_action(GroupAction(
+        condition=LaunchConfigurationNotEquals("world", "mid360_cart"),
+        scoped=False, actions=[start_velodyne_convert_tool, bringup_cmd, joy_teleop_cmd, rviz_cmd],
+    ))
+    ld.add_action(OpaqueFunction(
+        condition=LaunchConfigurationEquals("world", "mid360_cart"), function=launch_mid360_cart,
+    ))
 
     return ld

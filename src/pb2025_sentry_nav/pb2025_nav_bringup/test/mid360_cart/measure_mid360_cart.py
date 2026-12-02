@@ -30,7 +30,7 @@ class Trial(Node):
     def __init__(self, mode):
         super().__init__('measure_cart')
         self.mode = mode
-        world = Path(get_package_share_directory('mid360_cart_bench')) / 'worlds/cart.sdf'
+        world = Path(get_package_share_directory('rmu_gazebo_simulator')) / 'resource/worlds/mid360_cart.sdf'
         scene = ET.parse(world)
         box = scene.find(".//model[@name='box']")
         self.center = np.fromstring(box.findtext('pose'), sep=' ')[:3]
@@ -122,9 +122,15 @@ class Trial(Node):
         return [(t, counts) for t, counts in sorted(self.frames.items()) if len(counts) == 3]
 
     def execute(self, report):
-        self.wait(lambda: self.client.server_is_ready() and len(self.matched()) >= 10
-                  and len(self.maps) == 5 and self.floor_samples > 0 and self.path,
+        self.wait(lambda: self.client.server_is_ready() and self.matched()
+                  and self.maps and self.floor_samples > 0 and self.path,
                   50, 'both sensors, output, costmap, live bumper, odometry and Nav2')
+        # Start both trials at a fixed offset from sensor and Nav2 readiness.
+        # Startup maps can predate the first observation callback.
+        sample_from = max(self.matched()[-1][0], self.maps[-1][0]) + 1.0
+        self.wait(lambda: len(self.maps) == 5 and self.maps[0][0] >= sample_from
+                  and len(self.matched()) >= 10 and self.matched()[-10][0] >= sample_from,
+                  15, 'five maps and ten scans after startup')
         records = self.matched()[-10:]
         report.update(stationary_frames=records, local_lethal_cells=list(self.maps),
                       finite_returns=[self.valid_returns[t] for t, _ in records])
