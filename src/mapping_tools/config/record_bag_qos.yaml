@@ -1,0 +1,5 @@
+# Receive retained static transforms even when recording starts after the broadcaster.
+/tf_static:
+  reliability: reliable
+  durability: transient_local
+  history: keep_all

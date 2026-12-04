@@ -1,0 +1,14 @@
+This package extracts and adapts the offline cleanup tool from:
+  https://github.com/mozihe/z-localization
+  source revision: 76e1263 (src/backend/tools/cleanup and related utility code)
+
+The extracted code retains its GPL-2.0-only license. See LICENSE in this
+directory. This package's license is separate from the toolkit root license.
+
+The visibility and grid implementation is derived from FreeDOM:
+  https://github.com/LC-Robotics/FreeDOM
+  upstream revision: dcfd5690cafddf121a80bd8ea477807d9656748e
+  Copyright (c) 2025 Chen Li.
+
+Modifications: independent cleanup namespace and frame types, standalone
+CMake/ament packaging, geometry-only bundle I/O, and PCD VIEWPOINT sequence input.

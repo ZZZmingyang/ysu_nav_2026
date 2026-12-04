@@ -1,0 +1,108 @@
+"""Convert this robot's registered scans with exact-stamp odometry and static lidar TF."""
+import json
+from pathlib import Path
+
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+
+# 在这里配置路径；建议使用绝对路径。输出目录必须尚不存在。
+BAG_PATH = Path('/path/to/bag')
+OUTPUT_PATH = Path(__file__).resolve().parents[1] / 'data' / 'new_run'
+
+
+def stamp(m):
+    return m.header.stamp.sec * 10**9 + m.header.stamp.nanosec
+
+
+def rotation(q):
+    return Rotation.from_quat([q.x, q.y, q.z, q.w])
+
+
+def xyz(v):
+    return np.array([v.x, v.y, v.z])
+
+
+def write_pcd(path, points, pose):
+    header = ('VERSION .7\nFIELDS x y z\nSIZE 4 4 4\nTYPE F F F\n'
+              f'COUNT 1 1 1\nWIDTH {len(points)}\nHEIGHT 1\n'
+              f'VIEWPOINT {" ".join(map(str, pose))}\nPOINTS {len(points)}\nDATA binary\n')
+    with path.open('wb') as f:
+        f.write(header.encode())
+        f.write(np.asarray(points, dtype='<f4').tobytes())
+
+
+def main():
+    from rosbags.highlevel import AnyReader
+    from rosbags.typesys import Stores, get_typestore
+    bag = Path(BAG_PATH).expanduser()
+    output = Path(OUTPUT_PATH).expanduser()
+    if not bag.exists():
+        raise FileNotFoundError(f'Bag path does not exist: {bag}. 请修改文件顶部的 BAG_PATH。')
+    output.mkdir(parents=True, exist_ok=False)
+    pcddir = output / 'pcd'
+    pcddir.mkdir()
+    with AnyReader([bag], default_typestore=get_typestore(Stores.ROS2_HUMBLE)) as reader:
+        odom = {}
+        extrinsic = None
+        for c, _, raw in reader.messages(connections=[c for c in reader.connections if c.topic in ['/odometry', '/tf_static']]):
+            m = reader.deserialize(raw, c.msgtype)
+            if c.topic == '/odometry':
+                if m.header.frame_id != 'odom' or m.child_frame_id != 'gimbal_yaw':
+                    raise ValueError('Unexpected odometry frames')
+                odom[stamp(m)] = m.pose.pose
+            else:
+                for tf in m.transforms:
+                    if (tf.header.frame_id, tf.child_frame_id) == ('gimbal_yaw', 'front_mid360'):
+                        extrinsic = tf.transform
+        if extrinsic is None:
+            raise ValueError('Missing gimbal_yaw -> front_mid360 static TF')
+        all_points, trajectory, records = [], [], []
+        skipped = 0
+        for c, _, raw in reader.messages(connections=[c for c in reader.connections if c.topic == '/registered_scan']):
+            m = reader.deserialize(raw, c.msgtype)
+            if m.header.frame_id != 'odom':
+                raise ValueError('Expected registered points in odom frame')
+            pose = odom.get(stamp(m))
+            if pose is None:
+                skipped += 1
+                continue
+            fields = {f.name: f for f in m.fields}
+            if any(fields[k].datatype != 7 or fields[k].count != 1 for k in ['x', 'y', 'z']):
+                raise ValueError('Expected float32 xyz fields')
+            endian = '>' if m.is_bigendian else '<'
+            dtype = np.dtype({'names': ['x', 'y', 'z'], 'formats': [endian+'f4']*3,
+                              'offsets': [fields[k].offset for k in ['x', 'y', 'z']], 'itemsize': m.point_step})
+            cloud = np.ndarray((m.height, m.width), dtype=dtype, buffer=m.data,
+                               strides=(m.row_step, m.point_step))
+            points = np.column_stack([cloud[k].ravel() for k in ['x', 'y', 'z']])
+            body_rot = rotation(pose.orientation)
+            origin = xyz(pose.position) + body_rot.apply(xyz(extrinsic.translation))
+            q = (body_rot * rotation(extrinsic.rotation)).as_quat()
+            # Registered scans are already in odom: do not transform points again.
+            distance = np.linalg.norm(points - origin, axis=1)
+            points = points[np.isfinite(points).all(axis=1) & (distance > .2) & (distance < 50)]
+            if not len(points):
+                skipped += 1
+                continue
+            filename = f'{len(records):06d}.pcd'
+            write_pcd(pcddir / filename, points, [*origin, q[3], *q[:3]])
+            all_points.append(points)
+            trajectory.append(origin)
+            records.append({'file': filename, 'stamp_ns': stamp(m), 'points': len(points)})
+        if not records:
+            raise ValueError('No matched scans')
+        points = np.concatenate(all_points)
+        np.save(output / 'input_points.npy', points)
+        np.save(output / 'trajectory.npy', trajectory)
+        write_pcd(output / 'input_map.pcd', points, [0, 0, 0, 1, 0, 0, 0])
+        summary = {'bag': str(bag), 'cloud_topic': '/registered_scan', 'odom_topic': '/odometry',
+                   'world_frame': 'odom', 'sensor_frame': 'front_mid360', 'matching': 'exact header stamp',
+                   'frames': len(records), 'skipped': skipped, 'input_points': len(points),
+                   'range_m': [.2, 50], 'records': records}
+        (output / 'conversion.json').write_text(json.dumps(summary, indent=2))
+        print({k: v for k, v in summary.items() if k != 'records'})
+
+
+if __name__ == '__main__':
+    main()
